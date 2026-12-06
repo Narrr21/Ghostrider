@@ -8,8 +8,9 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("not found")
-	ErrInvalidStatus = errors.New("invalid driver status")
+	ErrNotFound       = errors.New("not found")
+	ErrInvalidStatus  = errors.New("invalid driver status")
+	ErrOptimisticLock = errors.New("trip version conflict")
 )
 
 type Repository interface {

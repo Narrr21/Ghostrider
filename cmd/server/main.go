@@ -49,6 +49,9 @@ func main() {
 	userService := service.NewUserService(repo, locationStore)
 	mux.Handle("/users", httpapi.NewUserHandler(userService))
 	mux.Handle("/drivers/", httpapi.NewDriverHandler(userService))
+	tripService := service.NewTripService(repo)
+	mux.Handle("/trips", httpapi.NewTripHandler(tripService))
+	mux.Handle("/trips/", httpapi.NewTripHandler(tripService))
 
 	server := &http.Server{
 		Addr:              cfg.Host + ":" + cfg.Port,
