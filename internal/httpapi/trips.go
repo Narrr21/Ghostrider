@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/narrr21/ghostrider/internal/domain"
@@ -31,6 +32,7 @@ type assignRequest struct {
 type TripHandler struct {
 	service *service.TripService
 	matcher *matching.Pool
+	history *service.HistoryService
 }
 
 func NewTripHandler(service *service.TripService, matcher ...*matching.Pool) *TripHandler {
@@ -41,9 +43,17 @@ func NewTripHandler(service *service.TripService, matcher ...*matching.Pool) *Tr
 	return handler
 }
 
+func (h *TripHandler) SetHistory(history *service.HistoryService) {
+	h.history = history
+}
+
 func (h *TripHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/trips" {
 		h.requestTrip(w, r)
+		return
+	}
+	if r.URL.Path == "/trips/history" {
+		h.historyTrips(w, r)
 		return
 	}
 
@@ -89,6 +99,44 @@ func (h *TripHandler) requestTrip(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.writeTripResult(w, err, trip, http.StatusCreated)
+}
+
+func (h *TripHandler) historyTrips(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+		return
+	}
+	if h.history == nil {
+		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "history is not configured")
+		return
+	}
+	limit, err := parsePagination(r.URL.Query().Get("limit"), 20)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_limit", "limit must be an integer")
+		return
+	}
+	offset, err := parsePagination(r.URL.Query().Get("offset"), 0)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_offset", "offset must be an integer")
+		return
+	}
+	page, err := h.history.List(r.Context(), r.Header.Get("X-User-ID"), limit, offset)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_history_request", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func parsePagination(value string, fallback int) (int, error) {
+	if value == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, err
+	}
+	return parsed, nil
 }
 
 func (h *TripHandler) transition(w http.ResponseWriter, r *http.Request, tripID string) {

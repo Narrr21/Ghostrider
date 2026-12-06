@@ -34,3 +34,20 @@ type Trip struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 	CompletedAt    *time.Time `json:"completed_at,omitempty"`
 }
+
+type Fare struct {
+	TripID          string   `json:"trip_id,omitempty"`
+	EstimatedFare   float64  `json:"estimated_fare"`
+	FinalFare       *float64 `json:"final_fare,omitempty"`
+	Currency        string   `json:"currency"`
+	SurgeMultiplier float64  `json:"surge_multiplier"`
+	DistanceKm      float64  `json:"distance_km"`
+	DurationMinutes float64  `json:"duration_minutes"`
+}
+
+type TripPage struct {
+	Trips      []Trip `json:"trips"`
+	Limit      int    `json:"limit"`
+	Offset     int    `json:"offset"`
+	NextOffset *int   `json:"next_offset,omitempty"`
+}

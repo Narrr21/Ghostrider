@@ -60,8 +60,12 @@ func main() {
 		15*time.Second,
 	)
 	matchingPool.Start(ctx)
-	mux.Handle("/trips", httpapi.NewTripHandler(tripService, matchingPool))
-	mux.Handle("/trips/", httpapi.NewTripHandler(tripService, matchingPool))
+	historyService := service.NewHistoryService(repo)
+	tripHandler := httpapi.NewTripHandler(tripService, matchingPool)
+	tripHandler.SetHistory(historyService)
+	mux.Handle("/trips", tripHandler)
+	mux.Handle("/trips/", tripHandler)
+	mux.Handle("/fares/estimate", httpapi.NewFareHandler(service.NewFareService()))
 
 	server := &http.Server{
 		Addr:              cfg.Host + ":" + cfg.Port,
