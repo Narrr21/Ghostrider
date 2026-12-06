@@ -1,4 +1,4 @@
-.PHONY: run test migrate-up migrate-down compose-up compose-down
+.PHONY: run test migrate-up migrate-down compose-up compose-down load-drivers
 
 run:
 	go run ./cmd/server
@@ -17,3 +17,6 @@ compose-up:
 
 compose-down:
 	docker compose down
+
+load-drivers:
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/load_drivers.ps1
