@@ -13,6 +13,7 @@ import (
 	"github.com/narrr21/ghostrider/internal/config"
 	"github.com/narrr21/ghostrider/internal/geo"
 	"github.com/narrr21/ghostrider/internal/httpapi"
+	"github.com/narrr21/ghostrider/internal/matching"
 	"github.com/narrr21/ghostrider/internal/repository"
 	"github.com/narrr21/ghostrider/internal/service"
 )
@@ -50,8 +51,17 @@ func main() {
 	mux.Handle("/users", httpapi.NewUserHandler(userService))
 	mux.Handle("/drivers/", httpapi.NewDriverHandler(userService))
 	tripService := service.NewTripService(repo)
-	mux.Handle("/trips", httpapi.NewTripHandler(tripService))
-	mux.Handle("/trips/", httpapi.NewTripHandler(tripService))
+	matchingPool := matching.NewPool(
+		geo.NewNearestStrategy(locationStore),
+		tripService,
+		repo,
+		locationStore,
+		4,
+		15*time.Second,
+	)
+	matchingPool.Start(ctx)
+	mux.Handle("/trips", httpapi.NewTripHandler(tripService, matchingPool))
+	mux.Handle("/trips/", httpapi.NewTripHandler(tripService, matchingPool))
 
 	server := &http.Server{
 		Addr:              cfg.Host + ":" + cfg.Port,

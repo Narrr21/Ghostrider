@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/narrr21/ghostrider/internal/domain"
+	"github.com/narrr21/ghostrider/internal/matching"
 	"github.com/narrr21/ghostrider/internal/repository"
 	"github.com/narrr21/ghostrider/internal/service"
 )
@@ -29,10 +30,15 @@ type assignRequest struct {
 
 type TripHandler struct {
 	service *service.TripService
+	matcher *matching.Pool
 }
 
-func NewTripHandler(service *service.TripService) *TripHandler {
-	return &TripHandler{service: service}
+func NewTripHandler(service *service.TripService, matcher ...*matching.Pool) *TripHandler {
+	handler := &TripHandler{service: service}
+	if len(matcher) > 0 {
+		handler.matcher = matcher[0]
+	}
+	return handler
 }
 
 func (h *TripHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +59,10 @@ func (h *TripHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.transition(w, r, tripID)
 	case "assign":
 		h.assign(w, r, tripID)
+	case "accept":
+		h.accept(w, r, tripID)
+	case "reject":
+		h.reject(w, r, tripID)
 	default:
 		writeError(w, http.StatusNotFound, "not_found", "route not found")
 	}
@@ -72,6 +82,12 @@ func (h *TripHandler) requestTrip(w http.ResponseWriter, r *http.Request) {
 	}
 	trip, err := h.service.Request(r.Context(), riderID, idempotencyKey,
 		req.PickupLat, req.PickupLng, req.DropoffLat, req.DropoffLng)
+	if err == nil && h.matcher != nil {
+		if enqueueErr := h.matcher.Enqueue(r.Context(), trip); enqueueErr != nil {
+			writeError(w, http.StatusServiceUnavailable, "matching_unavailable", "failed to enqueue matching")
+			return
+		}
+	}
 	h.writeTripResult(w, err, trip, http.StatusCreated)
 }
 
@@ -101,6 +117,47 @@ func (h *TripHandler) assign(w http.ResponseWriter, r *http.Request, tripID stri
 	}
 	trip, err := h.service.AssignDriver(r.Context(), tripID, req.DriverID)
 	h.writeTripResult(w, err, trip, http.StatusOK)
+}
+
+func (h *TripHandler) accept(w http.ResponseWriter, r *http.Request, tripID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+		return
+	}
+	if h.matcher == nil {
+		writeError(w, http.StatusServiceUnavailable, "matching_unavailable", "matching is not configured")
+		return
+	}
+	if err := h.matcher.Accept(r.Context(), tripID, r.Header.Get("X-User-ID")); err != nil {
+		h.writeMatcherError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ACCEPTED", "trip_id": tripID})
+}
+
+func (h *TripHandler) reject(w http.ResponseWriter, r *http.Request, tripID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+		return
+	}
+	if h.matcher == nil {
+		writeError(w, http.StatusServiceUnavailable, "matching_unavailable", "matching is not configured")
+		return
+	}
+	if err := h.matcher.Reject(r.Context(), tripID, r.Header.Get("X-User-ID")); err != nil {
+		h.writeMatcherError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "REJECTED", "trip_id": tripID})
+}
+
+func (h *TripHandler) writeMatcherError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, matching.ErrOfferNotFound), errors.Is(err, matching.ErrOfferExpired):
+		writeError(w, http.StatusNotFound, "offer_not_found", "active offer not found")
+	default:
+		writeError(w, http.StatusConflict, "offer_failed", err.Error())
+	}
 }
 
 func (h *TripHandler) writeTripResult(w http.ResponseWriter, err error, trip domain.Trip, successStatus int) {
