@@ -1,6 +1,6 @@
 # Ghostrider
 
-Ghostrider is a Go ride-hailing backend MVP built as a six-hour demonstration project.
+Ghostrider is a Go ride-hailing backend. A project made to learn the applications of OOP, concurrency and system design.
 
 ## Stack
 
