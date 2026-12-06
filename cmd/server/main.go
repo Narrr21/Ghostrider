@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/narrr21/ghostrider/internal/config"
+	"github.com/narrr21/ghostrider/internal/geo"
 	"github.com/narrr21/ghostrider/internal/httpapi"
 	"github.com/narrr21/ghostrider/internal/repository"
 	"github.com/narrr21/ghostrider/internal/service"
@@ -44,7 +45,8 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/health", httpapi.HealthHandler{DB: pool})
 	repo := repository.NewPostgresRepository(pool)
-	userService := service.NewUserService(repo)
+	locationStore := geo.NewStore()
+	userService := service.NewUserService(repo, locationStore)
 	mux.Handle("/users", httpapi.NewUserHandler(userService))
 	mux.Handle("/drivers/", httpapi.NewDriverHandler(userService))
 

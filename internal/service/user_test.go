@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/narrr21/ghostrider/internal/domain"
+	"github.com/narrr21/ghostrider/internal/geo"
 	"github.com/narrr21/ghostrider/internal/repository"
 	"github.com/stretchr/testify/assert"
 )
@@ -105,5 +106,35 @@ func TestUpdateDriverLocationRejectsCoordinates(t *testing.T) {
 			_, err := service.UpdateDriverLocation(context.Background(), "driver-1", tt.lat, tt.lng)
 			assert.EqualError(t, err, "coordinates out of range")
 		})
+	}
+}
+
+func TestFindNearestUsesLocationStore(t *testing.T) {
+	store := geo.NewStore()
+	store.Upsert("driver-1", -6.21, 106.81)
+	service := NewUserService(&stubRepository{}, store)
+
+	candidates, err := service.FindNearest(context.Background(), -6.20, 106.80, 1)
+
+	assert.NoError(t, err)
+	if assert.Len(t, candidates, 1) {
+		assert.Equal(t, "driver-1", candidates[0].UserID)
+	}
+}
+
+func TestLocationUpdateAddsDriverToStore(t *testing.T) {
+	store := geo.NewStore()
+	service := NewUserService(&stubRepository{driver: domain.Driver{
+		UserID: "driver-1",
+		Status: "online",
+	}}, store)
+
+	_, err := service.UpdateDriverLocation(context.Background(), "driver-1", -6.21, 106.81)
+	assert.NoError(t, err)
+
+	candidates, err := service.FindNearest(context.Background(), -6.20, 106.80, 1)
+	assert.NoError(t, err)
+	if assert.Len(t, candidates, 1) {
+		assert.Equal(t, "driver-1", candidates[0].UserID)
 	}
 }
